@@ -19,3 +19,5 @@ rs-clob-client/
 .env
 
 CLAUDE.md
+
+logs/

@@ -522,7 +522,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 |------|-------------|
 | `markets_list` | List markets with filters (active, closed, limit, order…) |
 | `markets_get` | Get a market by ID or slug |
-| `markets_search` | Search markets by keyword |
+| `markets_search` | Search markets by keyword (supports `active`, `closed`, `max_results` filters) |
 | `events_list` | List events with filters (tag, active, closed…) |
 | `events_get` | Get an event by ID or slug |
 | `clob_price` | Get buy/sell price for a token |
@@ -534,11 +534,8 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 | `clob_price_history` | Get price history (intervals: `1m` `1h` `6h` `1d` `1w` `max`) |
 | `clob_market` | Get CLOB market info by condition ID |
 | `clob_markets` | List all CLOB markets |
-| `data_positions` | Get open positions for a wallet |
-| `data_trades` | Get trade history for a wallet |
-| `data_value` | Get total position value for a wallet |
-| `data_leaderboard` | Trader leaderboard (period: day/week/month/all, order: pnl/vol) |
-| `data_volume` | Get live volume for an event |
+| `sports_list` | List available sports and their series IDs |
+| `sports_upcoming_matches` | Get upcoming matches for a league/sport (e.g. `epl`, `nba`, `nfl`) |
 
 All tools return JSON. Read-only tools require no wallet configuration.
 
