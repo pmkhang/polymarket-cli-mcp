@@ -476,6 +476,72 @@ if ! result=$(polymarket -o json clob balance --asset-type collateral 2>/dev/nul
 fi
 ```
 
+## MCP Server
+
+The CLI includes a built-in [Model Context Protocol](https://modelcontextprotocol.io) server, letting AI assistants (Claude, Cursor, etc.) call Polymarket data directly as tools.
+
+### Start the server
+
+```bash
+polymarket mcp
+```
+
+Uses stdio transport — connect any MCP-compatible client to the process's stdin/stdout.
+
+### Configure in Claude Desktop
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+
+```json
+{
+  "mcpServers": {
+    "polymarket": {
+      "command": "polymarket",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Configure in Cursor / VS Code (`.cursor/mcp.json` or `.vscode/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "polymarket": {
+      "command": "polymarket",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Available tools
+
+| Tool | Description |
+|------|-------------|
+| `markets_list` | List markets with filters (active, closed, limit, order…) |
+| `markets_get` | Get a market by ID or slug |
+| `markets_search` | Search markets by keyword |
+| `events_list` | List events with filters (tag, active, closed…) |
+| `events_get` | Get an event by ID or slug |
+| `clob_price` | Get buy/sell price for a token |
+| `clob_batch_prices` | Get prices for multiple tokens at once |
+| `clob_midpoint` | Get midpoint price for a token |
+| `clob_spread` | Get bid-ask spread for a token |
+| `clob_book` | Get full order book for a token |
+| `clob_last_trade` | Get last trade price for a token |
+| `clob_price_history` | Get price history (intervals: `1m` `1h` `6h` `1d` `1w` `max`) |
+| `clob_market` | Get CLOB market info by condition ID |
+| `clob_markets` | List all CLOB markets |
+| `data_positions` | Get open positions for a wallet |
+| `data_trades` | Get trade history for a wallet |
+| `data_value` | Get total position value for a wallet |
+| `data_leaderboard` | Trader leaderboard (period: day/week/month/all, order: pnl/vol) |
+| `data_volume` | Get live volume for an event |
+
+All tools return JSON. Read-only tools require no wallet configuration.
+
 ## Architecture
 
 ```

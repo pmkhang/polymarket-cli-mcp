@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod config;
+mod mcp;
 mod output;
 mod shell;
 
@@ -64,6 +65,8 @@ enum Commands {
     Status,
     /// Update to the latest version
     Upgrade,
+    /// Start MCP server (stdio transport)
+    Mcp,
 }
 
 #[tokio::main]
@@ -117,6 +120,7 @@ pub(crate) async fn run(cli: Cli) -> anyhow::Result<()> {
             commands::wallet::execute(args, cli.output, cli.private_key.as_deref())
         }
         Commands::Upgrade => commands::upgrade::execute(),
+        Commands::Mcp => mcp::run().await,
         Commands::Status => {
             let status = gamma.status().await?;
             match cli.output {
