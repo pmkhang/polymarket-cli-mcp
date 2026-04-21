@@ -6,6 +6,59 @@ use rmcp::{
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
+use std::collections::HashMap;
+use once_cell::sync::Lazy;
+
+static LEAGUE_SERIES_MAP: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
+    let mut m = HashMap::new();
+    // Football/Soccer
+    m.insert("epl", "10188");
+    m.insert("premier league", "10188");
+    m.insert("english premier league", "10188");
+    m.insert("lal", "10193");
+    m.insert("la liga", "10193");
+    m.insert("laliga", "10193");
+    m.insert("bun", "10194");
+    m.insert("bundesliga", "10194");
+    m.insert("sea", "10203");
+    m.insert("serie a", "10203");
+    m.insert("fl1", "10195");
+    m.insert("ligue 1", "10195");
+    m.insert("ucl", "10204");
+    m.insert("champions league", "10204");
+    m.insert("uel", "10209");
+    m.insert("europa league", "10209");
+    m.insert("mls", "10189");
+    // Basketball
+    m.insert("nba", "10345");
+    m.insert("wnba", "10105");
+    m.insert("euroleague", "10371");
+    // American Football
+    m.insert("nfl", "10187");
+    m.insert("cfb", "10210");
+    // Baseball
+    m.insert("mlb", "3");
+    // Hockey
+    m.insert("nhl", "10346");
+    // Cricket
+    m.insert("ipl", "44");
+    m.insert("t20", "10445");
+    // Tennis
+    m.insert("atp", "10365");
+    m.insert("wta", "10366");
+    // Esports
+    m.insert("lol", "10311");
+    m.insert("dota2", "10309");
+    m.insert("cs2", "10310");
+    m.insert("valorant", "10369");
+    m.insert("val", "10369");
+    m
+});
+
+fn lookup_series_id(league: &str) -> Option<&'static str> {
+    let normalized = league.trim().to_lowercase();
+    LEAGUE_SERIES_MAP.get(normalized.as_str()).copied()
+}
 
 async fn spawn_cli(args: &[String]) -> String {
     let exe = match std::env::current_exe() {
@@ -44,6 +97,10 @@ struct IdParam {
 struct SearchParams {
     query: String,
     limit: Option<i32>,
+    active: Option<bool>,
+    closed: Option<bool>,
+    #[schemars(description = "Limit the final number of output markets")]
+    max_results: Option<usize>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -97,32 +154,15 @@ struct PriceHistoryParams {
 }
 
 #[derive(Deserialize, JsonSchema)]
-struct AddressParams {
-    #[schemars(description = "Wallet address (0x...)")]
-    address: String,
+struct SportsUpcomingParams {
+    #[schemars(description = "League name or sport code (e.g., 'Premier League', 'epl', 'LaLiga', 'lal')")]
+    league: String,
+    #[schemars(description = "Max number of upcoming matches to return (default 5)")]
     limit: Option<i32>,
-    offset: Option<i32>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct AddressParam {
-    address: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct LeaderboardParams {
-    #[schemars(description = "day, week, month, all")]
-    period: Option<String>,
-    #[schemars(description = "pnl or vol")]
-    order_by: Option<String>,
-    limit: Option<i32>,
-    offset: Option<i32>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct VolumeParam {
-    #[schemars(description = "Event ID")]
-    id: u64,
+    #[schemars(description = "Filter by active status (default true)")]
+    active: Option<bool>,
+    #[schemars(description = "Filter by closed status (default false)")]
+    closed: Option<bool>,
 }
 
 // ── Server ────────────────────────────────────────────────────────────────────
@@ -161,7 +201,28 @@ impl McpServer {
     async fn markets_search(&self, Parameters(p): Parameters<SearchParams>) -> String {
         let mut args: Vec<String> = vec!["markets".into(), "search".into(), p.query];
         if let Some(v) = p.limit { args.push(format!("--limit={v}")); }
-        spawn_cli(&args).await
+        let output = spawn_cli(&args).await;
+        
+        if p.active.is_none() && p.closed.is_none() && p.max_results.is_none() {
+            return output;
+        }
+
+        if let Ok(mut markets) = serde_json::from_str::<Vec<serde_json::Value>>(&output) {
+            if let Some(active) = p.active {
+                markets.retain(|m| m.get("active").and_then(|v| v.as_bool()) == Some(active));
+            }
+            if let Some(closed) = p.closed {
+                markets.retain(|m| m.get("closed").and_then(|v| v.as_bool()) == Some(closed));
+            }
+            if let Some(max) = p.max_results {
+                markets.truncate(max);
+            }
+            if let Ok(filtered) = serde_json::to_string_pretty(&markets) {
+                return filtered;
+            }
+        }
+        
+        output
     }
 
     #[tool(description = "List Polymarket events with optional filters")]
@@ -231,40 +292,68 @@ impl McpServer {
         spawn_cli(&args).await
     }
 
-    #[tool(description = "Get open positions for a wallet address")]
-    async fn data_positions(&self, Parameters(p): Parameters<AddressParams>) -> String {
-        let mut args: Vec<String> = vec!["data".into(), "positions".into(), p.address];
-        if let Some(v) = p.limit { args.push(format!("--limit={v}")); }
-        if let Some(v) = p.offset { args.push(format!("--offset={v}")); }
-        spawn_cli(&args).await
+    #[tool(description = "List available sports and their series IDs")]
+    async fn sports_list(&self) -> String {
+        spawn_cli(&vec!["sports".into(), "list".into()]).await
     }
 
-    #[tool(description = "Get trade history for a wallet address")]
-    async fn data_trades(&self, Parameters(p): Parameters<AddressParams>) -> String {
-        let mut args: Vec<String> = vec!["data".into(), "trades".into(), p.address];
-        if let Some(v) = p.limit { args.push(format!("--limit={v}")); }
-        if let Some(v) = p.offset { args.push(format!("--offset={v}")); }
-        spawn_cli(&args).await
-    }
+    #[tool(description = "Get upcoming matches for a specific league/sport. Returns only active matches that haven't started yet, sorted by most recent date first.")]
+    async fn sports_upcoming_matches(&self, Parameters(p): Parameters<SportsUpcomingParams>) -> String {
+        let series_id = match lookup_series_id(&p.league) {
+            Some(id) => id,
+            None => return format!(r#"{{"error": "League '{}' not found. Use sports_list to see available leagues."}}"#, p.league),
+        };
 
-    #[tool(description = "Get total position value for a wallet address")]
-    async fn data_value(&self, Parameters(p): Parameters<AddressParam>) -> String {
-        spawn_cli(&vec!["data".into(), "value".into(), p.address]).await
-    }
+        let output = spawn_cli(&["series".into(), "get".into(), series_id.to_string()]).await;
 
-    #[tool(description = "Trader leaderboard")]
-    async fn data_leaderboard(&self, Parameters(p): Parameters<LeaderboardParams>) -> String {
-        let mut args: Vec<String> = vec!["data".into(), "leaderboard".into()];
-        if let Some(ref v) = p.period { args.push(format!("--period={v}")); }
-        if let Some(ref v) = p.order_by { args.push(format!("--order-by={v}")); }
-        if let Some(v) = p.limit { args.push(format!("--limit={v}")); }
-        if let Some(v) = p.offset { args.push(format!("--offset={v}")); }
-        spawn_cli(&args).await
-    }
+        let series: serde_json::Value = match serde_json::from_str(&output) {
+            Ok(v) => v,
+            Err(_) => return output,
+        };
 
-    #[tool(description = "Get live volume for an event")]
-    async fn data_volume(&self, Parameters(p): Parameters<VolumeParam>) -> String {
-        spawn_cli(&vec!["data".into(), "volume".into(), p.id.to_string()]).await
+        let mut events = match series.get("events").and_then(|e| e.as_array()) {
+            Some(arr) => arr.clone(),
+            None => return output,
+        };
+
+        let now = chrono::Utc::now();
+        let active_filter = p.active.unwrap_or(true);
+        let closed_filter = p.closed.unwrap_or(false);
+
+        events.retain(|e| {
+            // Must match active/closed filters
+            if e.get("active").and_then(|v| v.as_bool()) != Some(active_filter) { return false; }
+            if e.get("closed").and_then(|v| v.as_bool()) != Some(closed_filter) { return false; }
+            // startTime must be in the future (upcoming only)
+            if let Some(start_str) = e.get("startTime").and_then(|v| v.as_str()) {
+                if let Ok(start) = chrono::DateTime::parse_from_rfc3339(start_str) {
+                    return start.with_timezone(&chrono::Utc) > now;
+                }
+            }
+            // endDate must be in the future
+            if let Some(end_str) = e.get("endDate").and_then(|v| v.as_str()) {
+                if let Ok(end) = chrono::DateTime::parse_from_rfc3339(end_str) {
+                    return end.with_timezone(&chrono::Utc) > now;
+                }
+            }
+            false
+        });
+
+        // Sort ascending by startTime (soonest first)
+        events.sort_by(|a, b| {
+            let a_date = a.get("startTime").and_then(|v| v.as_str())
+                .or_else(|| a.get("endDate").and_then(|v| v.as_str()))
+                .unwrap_or("");
+            let b_date = b.get("startTime").and_then(|v| v.as_str())
+                .or_else(|| b.get("endDate").and_then(|v| v.as_str()))
+                .unwrap_or("");
+            a_date.cmp(b_date)
+        });
+
+        let limit = p.limit.unwrap_or(5) as usize;
+        events.truncate(limit);
+
+        serde_json::to_string_pretty(&events).unwrap_or_else(|_| output)
     }
 }
 

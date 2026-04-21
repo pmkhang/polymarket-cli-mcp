@@ -2980,6 +2980,7 @@ dependencies = [
  "chrono",
  "clap",
  "dirs",
+ "once_cell",
  "polymarket-client-sdk",
  "predicates",
  "rmcp",
